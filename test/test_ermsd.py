@@ -1,8 +1,12 @@
 from __future__ import absolute_import, division, print_function
 
-import barnaba as bb
 import os
 import sys
+import weakref
+
+import barnaba as bb
+import mdtraj as md
+import pytest
 from comp_mine import comp
 
 cwd = os.getcwd()
@@ -76,6 +80,31 @@ def test_ermsd_4():
     comp("%s/ermsd_04.test.dat" % refdir)
     return 0
 
+
+def test_ermsd_releases_target_matrices(monkeypatch):
+    top = os.path.join(cwd, "test", "data", "sample1.pdb")
+    traj = md.load(os.path.join(cwd, "test", "data", "samples.xtc"), top=top)[:4]
+    calc_gmat = bb.calc_mats.calc_gmat
+    matrices = []
+
+    def track_gmat(coords, cutoff):
+        # Weak references let us observe when a matrix is no longer in use.
+        # Only the reference matrix should survive between frames.
+        assert all(previous() is None for previous in matrices[1:])
+        matrix = calc_gmat(coords, cutoff)
+        matrices.append(weakref.ref(matrix))
+        return matrix
+
+    monkeypatch.setattr(bb.calc_mats, "calc_gmat", track_gmat)
+    distances = bb.ermsd_traj(traj[0], traj)
+    assert distances.shape == (traj.n_frames,)
+    assert distances[0] == 0.0
+
+
+def test_ermsd_empty_trajectory():
+    ref = md.load(os.path.join(cwd, "test", "data", "sample1.pdb"))
+    with pytest.raises(ValueError):
+        bb.ermsd_traj(ref, ref[:0])
 
 
 test_ermsd_1()
