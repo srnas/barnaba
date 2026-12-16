@@ -77,21 +77,25 @@ def ermsd_traj(reference,traj,cutoff=2.4,residues_ref=None,residues_target=None)
     if(residues_ref!=None): ref_indeces = ref_indeces[:,residues_ref]
         
     coords_ref = reference.xyz[0,ref_indeces]
-    ref_mat = ff.calc_gmat(coords_ref,cutoff).reshape(-1)
+    ref_mat = ff.calc_gmat(coords_ref,cutoff).reshape(1, -1)
 
-    #rna_seq = ["%s_%s_%s" % (res.name,res.resSeq,res.chain.index) for res in nn.ok_residues]
-    gmats = []
     traj_indeces = nn_traj.indeces_lcs
     if(residues_target!=None): traj_indeces = traj_indeces[:,residues_target]
-    #print(residues_target)
     assert ref_indeces.shape[1]==traj_indeces.shape[1], "reference %s, target %s" % (ref_indeces.shape,traj_indeces.shape)
     
+    if traj.n_frames == 0:
+        raise ValueError("Target trajectory has no frames")
+
+    # Each frame only needs the reference G matrix.
+    distances = np.empty(traj.n_frames)
     for i in range(traj.n_frames):
         coords_lcs = traj.xyz[i,traj_indeces]
-        gmats.append(ff.calc_gmat(coords_lcs,cutoff).reshape(-1))
-    dd = distance.cdist([ref_mat],gmats)/np.sqrt(traj_indeces.shape[1])
+        gmat = ff.calc_gmat(coords_lcs, cutoff).reshape(1, -1)
+        distances[i] = distance.cdist(ref_mat, gmat)[0, 0]
+        del gmat
 
-    return dd[0]
+    distances /= np.sqrt(traj_indeces.shape[1])
+    return distances
 
 ############## ERMSD ###############
 
